@@ -13,11 +13,36 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: actions/cache/restore@v4
+        id: tdlib
+        with:
+          path: tdlib-out
+          key: tdlib-v1
+      - name: Build TDLib (first time only)
+        if: steps.tdlib.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update && sudo apt-get install -y gperf
+          git clone --depth 1 https://github.com/tdlib/td.git
+          cd td/example/android
+          ./check-environment.sh
+          yes | ./fetch-sdk.sh
+          ./build-openssl.sh
+          ./build-tdlib.sh
+          mkdir -p $GITHUB_WORKSPACE/tdlib-out
+          cp -r tdlib/java tdlib/libs $GITHUB_WORKSPACE/tdlib-out/
+      - uses: actions/cache/save@v4
+        if: steps.tdlib.outputs.cache-hit != 'true'
+        with:
+          path: tdlib-out
+          key: tdlib-v1
       - uses: gradle/actions/setup-gradle@v5
         with:
           gradle-version: '8.9'
-      - run: unzip -o 'NimbusBox*.zip'
+      - run: unzip -o NimbusBox-stage2.zip && cp -r tdlib-out NimbusBox/tdlib
       - run: gradle -p NimbusBox assembleDebug
+        env:
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
       - uses: actions/upload-artifact@v4
         with:
           name: NimbusBox-debug
